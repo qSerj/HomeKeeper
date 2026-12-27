@@ -303,7 +303,7 @@ QR-коды на самих коробках в первую версию не �
 
 ## 15. Согласованные технологии
 
-Windows — C#, .NET LTS и Avalonia. Встроенный HTTP-сервер — Kestrel. Android — Kotlin.
+Windows — C# 14, .NET 10 LTS и Avalonia. Встроенный HTTP-сервер — Kestrel. Android — Kotlin и Jetpack Compose.
 
 Данные хранятся в файловой системе, описания используют Markdown и необязательный YAML. Поиск работает в памяти.
 
