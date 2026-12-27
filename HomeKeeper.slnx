@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/HomeKeeper/HomeKeeper.csproj" />
+  <Project Path="tests/HomeKeeper.Tests/HomeKeeper.Tests.csproj" />
+</Solution>

@@ -1,0 +1,97 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="using:HomeKeeper.UI"
+        xmlns:catalog="using:HomeKeeper"
+        x:Class="HomeKeeper.UI.MainWindow"
+        x:DataType="ui:MainWindowViewModel"
+        Title="HomeKeeper — домашний каталог"
+        Width="980"
+        Height="520"
+        MinWidth="560"
+        MinHeight="360"
+        WindowStartupLocation="CenterScreen">
+  <Grid x:Name="WindowContent" Margin="24" RowDefinitions="Auto,*">
+    <StackPanel x:Name="WarehousePanel" Spacing="8">
+      <StackPanel IsEnabled="{Binding WarehouseActionsEnabled}" Orientation="Horizontal" Spacing="8">
+        <Button Content="Создать склад…" Command="{Binding CreateWarehouseCommand}" />
+        <Button Content="Открыть склад…" Command="{Binding OpenWarehouseCommand}" />
+      </StackPanel>
+      <TextBlock TextWrapping="Wrap" Text="{Binding WarehouseStatus}" />
+      <TextBlock TextWrapping="Wrap" Text="{Binding WarehouseMessage}" />
+    </StackPanel>
+    <Grid x:Name="CatalogPanel" Grid.Row="1" Margin="0,12,0,0" IsVisible="{Binding HasCatalog}"
+          IsEnabled="{Binding !CatalogBusy}" ColumnDefinitions="2*,3*,4*" RowDefinitions="Auto,*,Auto">
+      <TextBlock Text="Дерево объектов" FontWeight="SemiBold" />
+      <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="Содержимое папки" FontWeight="SemiBold" />
+      <TreeView x:Name="FolderTree" Grid.Row="1" IsEnabled="{Binding !ObjectEditing}"
+                SelectionChanged="SelectFolder" />
+      <ListBox Grid.Row="1" Grid.Column="1" Margin="12,0,0,0"
+               IsEnabled="{Binding !ObjectEditing}" ItemsSource="{Binding Children}"
+               SelectedItem="{Binding SelectedChild, Mode=TwoWay}" DoubleTapped="OpenChild">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="catalog:CatalogFolder">
+            <TextBlock Text="{Binding Name}" />
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <Grid Grid.RowSpan="2" Grid.Column="2" Margin="16,0,0,0"
+            RowDefinitions="Auto,Auto,*,Auto" IsVisible="{Binding CardVisible}">
+        <TextBlock Text="Описание" FontWeight="SemiBold" />
+        <TextBlock Grid.Row="1" Margin="0,4,0,8" TextWrapping="Wrap" Text="{Binding CardPath}" />
+        <Border Grid.Row="2" Background="Transparent" IsVisible="{Binding !CardEditing}"
+                DoubleTapped="BeginCardEdit">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <TextBlock TextWrapping="Wrap" Text="{Binding CardText}" />
+          </ScrollViewer>
+        </Border>
+        <Grid x:Name="CardEditor" Grid.Row="2" RowDefinitions="*,Auto,Auto"
+              IsVisible="{Binding CardEditing}" LostFocus="CardEditorLostFocus">
+          <TextBox x:Name="DescriptionInput" AcceptsReturn="True" TextWrapping="Wrap"
+                   VerticalContentAlignment="Top" IsReadOnly="{Binding SavingCard}"
+                   Text="{Binding Description, Mode=TwoWay}" />
+          <TextBlock Grid.Row="1" TextWrapping="Wrap" Text="{Binding CardError}" />
+          <WrapPanel Grid.Row="2" Margin="0,8,0,0" IsEnabled="{Binding !SavingCard}">
+            <Button Content="Сохранить" Command="{Binding SaveCardCommand}" Margin="0,0,8,0" />
+            <Button Content="Отмена" Command="{Binding CancelCardCommand}" />
+          </WrapPanel>
+        </Grid>
+        <StackPanel Grid.Row="3" Margin="0,8,0,0" Spacing="4" IsVisible="{Binding !CardEditing}">
+          <Button Content="Добавить фото…" Click="AddPhotos" IsEnabled="{Binding !ObjectEditing}" />
+          <TextBlock x:Name="PhotoMessage" TextWrapping="Wrap" MaxLines="3" />
+          <ScrollViewer MaxHeight="110" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="PhotoList" Orientation="Horizontal" Spacing="4" />
+          </ScrollViewer>
+        </StackPanel>
+      </Grid>
+      <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,8,0,0" Spacing="8">
+        <TextBlock TextWrapping="Wrap" Text="{Binding FolderPath}" />
+        <TextBlock TextWrapping="Wrap" Text="{Binding FolderMessage}" />
+        <WrapPanel IsVisible="{Binding !ObjectEditing}" IsEnabled="{Binding FolderActionsEnabled}">
+          <Button Content="Создать объект…" Command="{Binding BeginCreateObjectCommand}" Margin="0,0,8,0" />
+          <Button Content="Переименовать…" Command="{Binding BeginRenameObjectCommand}" Margin="0,0,8,0" />
+          <Button Content="Открыть в проводнике" Command="{Binding OpenInExplorerCommand}" />
+        </WrapPanel>
+        <StackPanel Spacing="8" IsVisible="{Binding ObjectEditing}" KeyDown="HandleObjectEditorKey">
+          <TextBlock TextWrapping="Wrap" Text="{Binding ObjectEditorLabel}" />
+          <TextBox x:Name="ObjectName" PlaceholderText="Имя объекта" IsEnabled="{Binding !SavingObject}"
+                   Text="{Binding ObjectName, Mode=TwoWay}" />
+          <TextBlock TextWrapping="Wrap" Text="{Binding ObjectError}" />
+          <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding !SavingObject}">
+            <Button Content="{Binding ObjectSaveLabel}" Command="{Binding SaveObjectCommand}" />
+            <Button Content="Отмена" Command="{Binding CancelObjectCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </StackPanel>
+    </Grid>
+    <Border x:Name="PhotoViewer" Grid.RowSpan="2" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle"
+            Background="{DynamicResource SystemControlBackgroundAltHighBrush}">
+      <Grid RowDefinitions="Auto,*" RowSpacing="8">
+        <DockPanel LastChildFill="True">
+          <Button x:Name="ClosePhotoButton" DockPanel.Dock="Right" Content="Закрыть фото" Click="ClosePhoto" />
+          <TextBlock x:Name="PhotoTitle" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <Image x:Name="LargePhoto" Grid.Row="1" Stretch="Uniform" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
