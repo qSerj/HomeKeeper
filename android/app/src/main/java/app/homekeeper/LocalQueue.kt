@@ -55,8 +55,11 @@ internal fun File.beginCapture() {
 
 private fun File.syncDirectory() {
     try {
-        val fd = Os.open(path, OsConstants.O_RDONLY or OsConstants.O_DIRECTORY, 0)
-        try { Os.fsync(fd) } finally { Os.close(fd) }
+        val fd = Os.open(path, OsConstants.O_RDONLY or OsConstants.O_NONBLOCK, 0)
+        try {
+            if (!OsConstants.S_ISDIR(Os.fstat(fd).st_mode)) throw IOException()
+            Os.fsync(fd)
+        } finally { Os.close(fd) }
     } catch (e: android.system.ErrnoException) {
         throw IOException(e)
     }
