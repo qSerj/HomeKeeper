@@ -1,12 +1,20 @@
 # HomeKeeper — домашнее адресное хранилище
 
-**Android** · [Скачать последний APK](https://github.com/qSerj/HomeKeeper/releases/latest/download/HomeKeeper.apk) · [Все выпуски](https://github.com/qSerj/HomeKeeper/releases)
+[Windows x64 (ZIP)](https://github.com/qSerj/HomeKeeper/releases/latest/download/HomeKeeper-win-x64.zip) · [Android (APK)](https://github.com/qSerj/HomeKeeper/releases/latest/download/HomeKeeper.apk) · [Все выпуски](https://github.com/qSerj/HomeKeeper/releases)
 
-Ссылка заработает после первой публикации. Откройте её на телефоне, скачайте файл и откройте его для установки. Для закрытого репозитория сначала войдите в GitHub в браузере телефона. Для обновления поверх установленной версии используйте тот же ключ подписи.
+В Windows распакуйте весь архив и запустите HomeKeeper.exe. На телефоне скачайте и откройте APK. Для обновления поверх установленной версии нужна та же подпись. Для закрытого репозитория нужен доступ к нему на устройстве.
 
-### Публикация APK с ПК
+### Публикация с ПК по SSH
 
-После отправки коммита в main соберите свежий отладочный APK из корня проекта командой `android\gradlew.bat -p android :app:assembleDebug`. Для публикации установите [GitHub CLI](https://cli.github.com/) и один раз выполните `gh auth login`. Затем запустите в PowerShell `.\android\Publish-Apk.ps1`. Скрипт публикует один выпуск на коммит и назначает его последним. Используйте один и тот же debug-ключ на ПК. Храните его отдельно от репозитория.
+Для этого ПК в корне проекта один раз выполните `git config --local core.sshCommand 'ssh -o BatchMode=yes -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519_qserj'`. Проверьте доступ командой `git push --dry-run origin main`. Для сборок Android сохраняйте один и тот же ключ подписи отдельно от репозитория.
+
+После отправки исходников в main подготовьте APK, ZIP и описание выпуска в UTF-8. Пример команды из корня проекта для новой версии в PowerShell
+
+```powershell
+.\Publish-Release.ps1 -Tag v0.1.1 -Commit HEAD -Apk bin/HomeKeeper.apk -Zip bin/HomeKeeper-win-x64.zip -Notes bin/notes.md
+```
+
+Скрипт передаёт готовые файлы по SSH в отдельную ветку `publish/<тег>`. GitHub Actions публикует выпуск встроенными правами, проверяет контрольные суммы и удаляет ветку. Убедитесь, что тег появился, а ветка исчезла, командой `git ls-remote origin refs/tags/v0.1.1 refs/heads/publish/v0.1.1`. При ошибке проверьте [Actions](https://github.com/qSerj/HomeKeeper/actions). В main сборки не попадают. Копии могут остаться на GitHub и локально в `bin/upload-<тег>-<идентификатор>`. Каждый файл должен быть меньше 100 МиБ.
 
 Личная картотека для дома и мастерской. Помогает узнать, есть ли нужная вещь, где она лежит и что находится в конкретной коробке. Начать можно с одной фотографии коробки с её привычным названием. Подробности добавляются по мере надобности.
 
