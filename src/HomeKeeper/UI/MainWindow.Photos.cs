@@ -13,10 +13,11 @@ public partial class MainWindow
     private (string Root, string Folder)? photoLocation;
     private readonly List<Bitmap> thumbnails = [];
     private bool addingPhotos;
+    private Bitmap? preview;
 
     private async void AddPhotos(object? sender, RoutedEventArgs args)
     {
-        if (addingPhotos || viewModel.PhotoLocation is not { } location)
+        if (addingPhotos || viewModel.Browser.Card.PhotoLocation is not { } location)
             return;
 
         addingPhotos = true;
@@ -57,6 +58,7 @@ public partial class MainWindow
             }
 
             ShowPhotos();
+            RefreshCover(location.Folder);
             if (errors.Count > 0)
             {
                 PhotoMessage.Text = errors[0];
@@ -80,7 +82,7 @@ public partial class MainWindow
     {
         ClearPhotos();
         PhotoMessage.Text = null;
-        photoLocation = viewModel.PhotoLocation;
+        photoLocation = viewModel.Browser.Card.PhotoLocation;
         if (photoLocation is not { } location)
             return;
 
@@ -96,6 +98,8 @@ public partial class MainWindow
                 {
                     var thumbnail = ReadThumbnail(path);
                     thumbnails.Add(thumbnail);
+                    if (preview is null)
+                        SelectPhoto(path);
                     button.Content = new Image { Source = thumbnail, Width = 84, Height = 72, Stretch = Stretch.Uniform };
                 }
                 catch (Exception error) when (IsPhotoError(error))
@@ -103,7 +107,11 @@ public partial class MainWindow
                     PhotoMessage.Text = $"Не удалось прочитать «{name}». {error.Message}";
                 }
 
-                button.Click += (_, _) => OpenPhoto(location, path);
+                button.Click += (_, _) =>
+                {
+                    if (SelectPhoto(path))
+                        OpenPhoto(location, path);
+                };
                 PhotoList.Children.Add(button);
             }
         }
@@ -111,6 +119,37 @@ public partial class MainWindow
         {
             PhotoMessage.Text = $"Не удалось прочитать фотографии. {error.Message}";
         }
+    }
+
+    private bool SelectPhoto(string path)
+    {
+        try
+        {
+            if (photoLocation is not { } location)
+                return false;
+            Warehouse.CheckCatalogFolder(location.Root, location.Folder);
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Файл фотографии заменён ссылкой.");
+            using var stream = File.OpenRead(path);
+            var next = Bitmap.DecodeToWidth(stream, 600);
+            PreviewImage.Source = next;
+            preview?.Dispose();
+            preview = next;
+            viewModel.Browser.Card.SelectedPhoto = path;
+            PhotoPreview.IsVisible = true;
+            return true;
+        }
+        catch (Exception error) when (IsPhotoError(error))
+        {
+            PhotoMessage.Text = $"Не удалось прочитать «{Path.GetFileName(path)}». {error.Message}";
+            return false;
+        }
+    }
+
+    private void OpenPreview(object? sender, RoutedEventArgs args)
+    {
+        if (photoLocation is { } location && viewModel.Browser.Card.SelectedPhoto is { } path)
+            OpenPhoto(location, path);
     }
 
     private void OpenPhoto((string Root, string Folder) location, string path)
@@ -162,6 +201,11 @@ public partial class MainWindow
     private void ClearPhotos()
     {
         ClosePhoto();
+        PreviewImage.Source = null;
+        PhotoPreview.IsVisible = false;
+        preview?.Dispose();
+        preview = null;
+        viewModel.Browser.Card.SelectedPhoto = null;
         PhotoList.Children.Clear();
         foreach (var thumbnail in thumbnails)
             thumbnail.Dispose();

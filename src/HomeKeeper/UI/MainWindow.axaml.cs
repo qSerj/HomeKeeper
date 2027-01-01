@@ -5,12 +5,14 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Dock.Model.Controls;
 
 namespace HomeKeeper.UI;
 
 public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel viewModel;
+    private readonly WorkspaceFactory panels = new();
     private readonly Dictionary<CatalogFolder, TreeViewItem> folderItems = [];
     private bool updatingTree;
 
@@ -18,13 +20,56 @@ public partial class MainWindow : Window
     {
         viewModel = new MainWindowViewModel(PickWarehouseFolder);
         InitializeComponent();
+        // Панели сохраняют свои элементы и привязки при смене окна.
+        PanelViews.Children.Clear();
+        panels.Tree.Context = new Border { Child = FolderTree };
+        panels.Catalog.Context = new Border { Child = CatalogView };
+        panels.Card.Context = new Border { Child = CardView };
+        CatalogPanel.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsEffectivelyEnabledProperty || e.Property == IsVisibleProperty ||
+                e.Property == IsHitTestVisibleProperty)
+                UpdatePanelAccess();
+        };
+        UpdatePanelAccess();
+        FolderTree.DataContext = CatalogView.DataContext = CardView.DataContext = viewModel;
+        Workspace.Layout = panels.CreateLayout();
         DataContext = viewModel;
         viewModel.PropertyChanged += UpdateView;
+        viewModel.Reception.PropertyChanged += UpdateView;
+        viewModel.Catalog.PropertyChanged += (_, _) => RevealSelection();
+        viewModel.Browser.PropertyChanged += UpdateView;
+        viewModel.Browser.Card.PropertyChanged += UpdateView;
+        NameEditor.AddHandler(KeyDownEvent, HandleObjectEditorKey, RoutingStrategies.Tunnel);
+        FolderTree.AddHandler(TappedEvent, ReselectTreeFolder, RoutingStrategies.Bubble, true);
+        foreach (var list in new[] { FolderList, FolderTiles })
+            list.AddHandler(TappedEvent, SelectCatalogItem, RoutingStrategies.Bubble, true);
         Opened += async (_, _) => await viewModel.RestoreWarehouse();
         Closing += FinishCardBeforeClosing;
-        Closed += (_, _) => ClearPhotos();
+        Closed += (_, _) =>
+        {
+            if (Workspace.Layout is IRootDock root)
+                root.ExitWindows.Execute(null);
+            ClearPhotos();
+            foreach (var image in covers.Keys.ToArray())
+                ReleaseCover(image);
+        };
         CardEditor.AddHandler(KeyDownEvent, HandleCardEditorKey, RoutingStrategies.Tunnel);
+        InitializeFolderDrag();
     }
+
+    private void UpdatePanelAccess()
+    {
+        // Плавающие панели не наследуют блокировку главного окна.
+        bool enabled = CatalogPanel.IsEffectivelyEnabled && CatalogPanel.IsVisible && !viewModel.Reception.ReceptionVisible &&
+            CatalogPanel.IsHitTestVisible && !viewModel.Browser.Searching;
+        ((Border)panels.Tree.Context!).IsEnabled = enabled;
+        ((Border)panels.Card.Context!).IsEnabled = enabled;
+    }
+
+    private void ShowTreePanel(object? sender, RoutedEventArgs args) => panels.ShowPanel(panels.Tree);
+
+    private void ShowCardPanel(object? sender, RoutedEventArgs args) => panels.ShowPanel(panels.Card);
 
     private async Task<string?> PickWarehouseFolder(bool create)
     {
@@ -45,175 +90,244 @@ public partial class MainWindow : Window
     {
         switch (args.PropertyName)
         {
-            case nameof(MainWindowViewModel.CardPath) when photoLocation != viewModel.PhotoLocation:
+            case nameof(ReceptionViewModel.ReceptionVisible):
+            case nameof(BrowserViewModel.Searching):
+                UpdatePanelAccess();
+                break;
+            case nameof(CardViewModel.CardVisible):
+                if (viewModel.Browser.Card.CardVisible)
+                    panels.ShowPanel(panels.Card);
+                else if (panels.Card.Owner is IToolDock)
+                    panels.HideDockable(panels.Card);
+                break;
+            case nameof(BrowserViewModel.FolderPath) when EditingCard && !SavingCard:
+                bool rename = viewModel.Browser.Renaming;
+                Dispatcher.UIThread.Post(async () =>
+                {
+                    if (rename == viewModel.Browser.Renaming)
+                        await SaveCardIfNeeded();
+                });
+                break;
+            case nameof(CardViewModel.CardPath) when photoLocation != viewModel.Browser.Card.PhotoLocation:
                 ShowPhotos();
                 break;
-            case nameof(MainWindowViewModel.CatalogRoot):
+            case nameof(BrowserViewModel.CatalogRoot):
                 photoLocation = null;
                 ClearPhotos();
                 RenderTree();
                 break;
-            case nameof(MainWindowViewModel.TreeFolder):
+            case nameof(BrowserViewModel.Breadcrumbs):
+                RenderPath();
+                break;
+            case nameof(BrowserViewModel.TreeFolder):
                 ShowTreeSelection();
                 break;
-            case nameof(MainWindowViewModel.CardEditing) when viewModel.CardEditing:
-            case nameof(MainWindowViewModel.SavingCard) when viewModel.CardEditing && !viewModel.SavingCard:
+            case nameof(CardViewModel.CardEditing) when viewModel.Browser.Card.CardEditing:
+            case nameof(CardViewModel.SavingCard) when viewModel.Browser.Card.CardEditing && !viewModel.Browser.Card.SavingCard:
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (viewModel.CardEditing && !viewModel.SavingCard)
-                        DescriptionInput.Focus();
-                });
-                break;
-            case nameof(MainWindowViewModel.ObjectEditing) when viewModel.ObjectEditing:
-                Dispatcher.UIThread.Post(() =>
-                {
-                    if (viewModel.ObjectEditing && !viewModel.SavingObject)
+                    if (viewModel.Browser.Card.CardEditing && !viewModel.Browser.Card.SavingCard)
                     {
-                        ObjectName.Focus();
-                        ObjectName.SelectAll();
+                        panels.ShowPanel(panels.Card);
+                        DescriptionSection.IsExpanded = true;
+                        DescriptionInput.Focus();
+                        DescriptionInput.BringIntoView();
                     }
                 });
                 break;
-            case nameof(MainWindowViewModel.SavingObject) when viewModel.ObjectEditing && !viewModel.SavingObject:
+            case nameof(BrowserViewModel.ObjectEditing) when viewModel.Browser.ObjectEditing:
+            case nameof(BrowserViewModel.SavingObject) when viewModel.Browser.ObjectEditing && !viewModel.Browser.SavingObject:
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (viewModel.ObjectEditing && !viewModel.SavingObject)
-                        ObjectName.Focus();
+                    if (viewModel.Browser.ObjectEditing && !viewModel.Browser.SavingObject)
+                    {
+                        if (viewModel.Browser.Renaming)
+                            panels.ShowPanel(panels.Card);
+                        var input = viewModel.Browser.Renaming ? InlineName : ObjectName;
+                        input.Focus();
+                        input.BringIntoView();
+                        if (args.PropertyName == nameof(BrowserViewModel.ObjectEditing))
+                            input.SelectAll();
+                    }
                 });
                 break;
         }
     }
 
-    private void RenderTree()
+    private void SelectCatalogItem(object? sender, TappedEventArgs args)
     {
-        updatingTree = true;
-        try
-        {
-            FolderTree.Items.Clear();
-            folderItems.Clear();
-            if (viewModel.CatalogRoot is not { } root)
-                return;
-
-            var rootItem = new TreeViewItem { Header = "Объекты", Tag = root, IsExpanded = true };
-            folderItems.Add(root, rootItem);
-            var pending = new Stack<CatalogFolder>();
-            pending.Push(root);
-            while (pending.TryPop(out var folder))
-            {
-                foreach (var child in folder.Children)
-                {
-                    var item = new TreeViewItem { Header = child.Name, Tag = child };
-                    folderItems[folder].Items.Add(item);
-                    folderItems.Add(child, item);
-                    pending.Push(child);
-                }
-            }
-
-            FolderTree.Items.Add(rootItem);
-        }
-        finally
-        {
-            updatingTree = false;
-        }
-    }
-
-    private void ShowTreeSelection()
-    {
-        if (viewModel.TreeFolder is not { } selected || !folderItems.TryGetValue(selected, out var item))
+        if (args.Source is not Avalonia.Visual source ||
+            source.FindAncestorOfType<Avalonia.Controls.Primitives.ScrollBar>() is not null)
             return;
 
-        foreach (var (folder, ancestor) in folderItems)
+        if (source is ListBoxItem || source.FindAncestorOfType<ListBoxItem>() is not null)
         {
-            if (selected.Path.StartsWith(folder.Path + Path.DirectorySeparatorChar, StringComparison.Ordinal))
-                ancestor.IsExpanded = true;
+            if (viewModel.Browser.SelectedChild is not null)
+                panels.ShowPanel(panels.Card);
         }
-
-        FolderTree.SelectedItem = item;
+        else
+            viewModel.Browser.ClearSelection();
     }
 
-    private void SelectFolder(object? sender, SelectionChangedEventArgs args)
+    private void ReselectTreeFolder(object? sender, TappedEventArgs args)
     {
-        if (!updatingTree && FolderTree.SelectedItem is TreeViewItem { Tag: CatalogFolder folder })
-            viewModel.TreeFolder = folder;
+        if (args.Source is Avalonia.Visual source &&
+            (source as TreeViewItem ?? source.FindAncestorOfType<TreeViewItem>()) is { Tag: CatalogFolder folder } &&
+            folder == viewModel.Browser.TreeFolder)
+            viewModel.Browser.SelectCurrentFolder();
+    }
+
+    private async void BeginRename(object? sender, TappedEventArgs args)
+    {
+        await SaveCardIfNeeded();
+        viewModel.Browser.BeginRenameObjectCommand.Execute(null);
     }
 
     private void OpenChild(object? sender, TappedEventArgs args)
     {
         if (args.Source is Avalonia.Visual source &&
             (source is ListBoxItem || source.FindAncestorOfType<ListBoxItem>() is not null))
-            viewModel.OpenChildCommand.Execute(null);
+            viewModel.Browser.OpenChildCommand.Execute(null);
     }
 
-    private void BeginCardEdit(object? sender, TappedEventArgs args) =>
-        viewModel.BeginCardEditCommand.Execute(null);
+    private void OpenSearchResult(object? sender, TappedEventArgs args)
+    {
+        if (args.Source is Avalonia.Visual source &&
+            (source is ListBoxItem || source.FindAncestorOfType<ListBoxItem>() is not null))
+            viewModel.Browser.OpenSearchResultCommand.Execute(null);
+    }
+
+    private void HandleSearchKey(object? sender, KeyEventArgs args)
+    {
+        if (args.Key == Key.Enter)
+        {
+            args.Handled = true;
+            viewModel.Browser.Search.SearchCommand.Execute(null);
+        }
+        else if (args.Key == Key.Escape && viewModel.Browser.Searching)
+        {
+            args.Handled = true;
+            viewModel.Browser.Search.ClearSearchCommand.Execute(null);
+        }
+    }
+
+    private void HandleResultsKey(object? sender, KeyEventArgs args)
+    {
+        if (args.Key == Key.Enter && viewModel.Browser.OpenSearchResultCommand.CanExecute(null))
+        {
+            args.Handled = true;
+            viewModel.Browser.OpenSearchResultCommand.Execute(null);
+        }
+        else if (args.Key == Key.Escape)
+        {
+            args.Handled = true;
+            viewModel.Browser.Search.ClearSearchCommand.Execute(null);
+            SearchInput.Focus();
+        }
+    }
+
+    private async void BeginCardEdit(object? sender, TappedEventArgs args)
+    {
+        await SaveCardIfNeeded();
+        viewModel.Browser.Card.BeginCardEditCommand.Execute(null);
+    }
 
     private async void HandleCardEditorKey(object? sender, KeyEventArgs args)
     {
-        if (viewModel.SavingCard || !viewModel.CardEditing)
+        if (viewModel.Browser.Card.SavingCard || !viewModel.Browser.Card.CardEditing)
             return;
 
         if (args.Key == Key.Escape)
         {
             args.Handled = true;
-            viewModel.CancelCardCommand.Execute(null);
+            viewModel.Browser.Card.CancelCardCommand.Execute(null);
         }
         else if (args.Key == Key.Enter && args.KeyModifiers == KeyModifiers.Control)
         {
             args.Handled = true;
-            await viewModel.SaveCardCommand.ExecuteAsync(null);
+            await viewModel.Browser.Card.SaveCardCommand.ExecuteAsync(null);
         }
     }
 
     private void CardEditorLostFocus(object? sender, FocusChangedEventArgs args)
     {
-        if (viewModel.SavingCard || !viewModel.CardEditing)
+        if (!EditingCard || SavingCard)
             return;
 
         Dispatcher.UIThread.Post(async () =>
         {
-            if (!CardEditor.IsKeyboardFocusWithin && viewModel.SaveCardCommand.CanExecute(null))
-                await viewModel.SaveCardCommand.ExecuteAsync(null);
+            if ((sender == NameEditor) != viewModel.Browser.Renaming)
+                return;
+            var focus = TopLevel.GetTopLevel(CardView)?.FocusManager?.GetFocusedElement();
+            if (focus is Control control && (FolderTree.IsVisualAncestorOf(control) ||
+                CatalogView.IsVisualAncestorOf(control) || WarehousePanel.IsVisualAncestorOf(control) ||
+                control == FolderTree || control == FolderList || control == FolderTiles ||
+                (CardView.IsVisualAncestorOf(control) && !NameEditor.IsVisualAncestorOf(control) &&
+                 !CardEditor.IsVisualAncestorOf(control))))
+                await SaveCardIfNeeded();
         });
+    }
+
+    private bool EditingCard => viewModel.Browser.Card.CardEditing || viewModel.Browser.Renaming;
+    private bool SavingCard => viewModel.Browser.Card.SavingCard || viewModel.Browser.SavingObject;
+
+    private async Task SaveCardIfNeeded()
+    {
+        if (!EditingCard || SavingCard)
+            return;
+        var command = viewModel.Browser.Renaming
+            ? viewModel.Browser.SaveObjectCommand
+            : viewModel.Browser.Card.SaveCardCommand;
+        if (command.CanExecute(null))
+            await command.ExecuteAsync(null);
     }
 
     private void FinishCardBeforeClosing(object? sender, WindowClosingEventArgs args)
     {
-        if (addingPhotos)
+        if (addingPhotos || viewModel.Reception.ReceptionBusy || SavingCard || viewModel.Browser.Creating)
         {
             args.Cancel = true;
             return;
         }
 
-        if (!viewModel.CardEditing)
+        if (!EditingCard)
+        {
+            if (viewModel.Reception.Receiving)
+            {
+                args.Cancel = true;
+                Dispatcher.UIThread.Post(async () =>
+                {
+                    WindowContent.IsEnabled = false;
+                    await viewModel.Reception.StopReception();
+                    Close();
+                });
+            }
             return;
+        }
 
         args.Cancel = true;
-        if (viewModel.SavingCard)
-            return;
-
         Dispatcher.UIThread.Post(async () =>
         {
-            if (viewModel.SaveCardCommand.CanExecute(null))
-                await viewModel.SaveCardCommand.ExecuteAsync(null);
-            if (!viewModel.CardEditing)
+            await SaveCardIfNeeded();
+            if (!EditingCard)
                 Close();
         });
     }
 
     private async void HandleObjectEditorKey(object? sender, KeyEventArgs args)
     {
-        if (viewModel.SavingObject)
+        if (viewModel.Browser.SavingObject)
             return;
 
         if (args.Key == Key.Escape)
         {
             args.Handled = true;
-            viewModel.CancelObjectCommand.Execute(null);
+            viewModel.Browser.CancelObjectCommand.Execute(null);
         }
-        else if (args.Key == Key.Enter && ObjectName.IsFocused)
+        else if (args.Key == Key.Enter && (ObjectName.IsFocused || InlineName.IsFocused))
         {
             args.Handled = true;
-            await viewModel.SaveObjectCommand.ExecuteAsync(null);
+            await viewModel.Browser.SaveObjectCommand.ExecuteAsync(null);
         }
     }
 }

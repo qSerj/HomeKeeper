@@ -133,10 +133,8 @@ internal static class Warehouse
     public static string ChangeObject(string root, string path, string name, bool rename)
     {
         string objects = Path.Combine(root, Objects);
-        string relative = Path.GetRelativePath(objects, path);
-        if (Path.IsPathRooted(relative) || relative == ".." ||
-            relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
-            (rename && relative == "."))
+        if (!IsWithin(objects, path) ||
+            (rename && Path.GetRelativePath(objects, path) == "."))
         {
             throw new InvalidDataException("Выберите объект в каталоге склада.");
         }
@@ -155,21 +153,59 @@ internal static class Warehouse
         if (rename && string.Equals(path, destination, StringComparison.Ordinal))
             return path;
 
+        if (rename)
+            MoveFolder(path, destination);
         // Windows создаёт ровно одну папку и не считает существующую папку успехом.
-        // MoveFileW не заменяет занятый путь и позволяет изменить только регистр имени.
-        bool success = rename
-            ? MoveFile(WindowsFilePath(path), WindowsFilePath(destination))
-            : CreateDirectory(WindowsFilePath(destination), IntPtr.Zero);
-        if (!success)
-        {
-            int code = Marshal.GetLastPInvokeError();
-            if (code is 80 or 183)
-                throw new IOException($"Имя «{name}» уже занято в этой папке.");
-
-            throw new IOException(new Win32Exception(code).Message);
-        }
+        else if (!CreateDirectory(WindowsFilePath(destination), IntPtr.Zero))
+            ThrowFolderChangeError(name);
 
         return destination;
+    }
+
+    public static string MoveObject(string root, string source, string target)
+    {
+        string objects = Path.Combine(root, Objects);
+        if (!IsWithin(objects, source) || Path.GetRelativePath(objects, source) == "." ||
+            !IsWithin(objects, target))
+        {
+            throw new InvalidDataException("Выберите объект и папку назначения в каталоге склада.");
+        }
+
+        if (IsWithin(source, target))
+            throw new InvalidDataException("Нельзя переместить объект в него самого или в его дочернюю папку.");
+
+        Open(root);
+        CheckCatalogFolder(root, source);
+        CheckCatalogFolder(root, target);
+
+        string destination = Path.Combine(target, Path.GetFileName(source));
+        if (Path.GetRelativePath(source, destination) != ".")
+            MoveFolder(source, destination);
+
+        return destination;
+    }
+
+    private static bool IsWithin(string parent, string path)
+    {
+        string relative = Path.GetRelativePath(parent, path);
+        return !Path.IsPathRooted(relative) && relative != ".." &&
+            !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+    }
+
+    private static void MoveFolder(string source, string destination)
+    {
+        // MoveFileW не заменяет занятый путь и позволяет изменить только регистр имени.
+        if (!MoveFile(WindowsFilePath(source), WindowsFilePath(destination)))
+            ThrowFolderChangeError(Path.GetFileName(destination));
+    }
+
+    private static void ThrowFolderChangeError(string name)
+    {
+        int code = Marshal.GetLastPInvokeError();
+        if (code is 80 or 183)
+            throw new IOException($"Имя «{name}» уже занято в этой папке.");
+
+        throw new IOException(new Win32Exception(code).Message);
     }
 
     private static string WindowsFilePath(string path)

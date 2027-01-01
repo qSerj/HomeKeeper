@@ -5,87 +5,268 @@
         x:Class="HomeKeeper.UI.MainWindow"
         x:DataType="ui:MainWindowViewModel"
         Title="HomeKeeper — домашний каталог"
-        Width="980"
-        Height="520"
+        Width="1200"
+        Height="680"
         MinWidth="560"
         MinHeight="360"
         WindowStartupLocation="CenterScreen">
-  <Grid x:Name="WindowContent" Margin="24" RowDefinitions="Auto,*">
-    <StackPanel x:Name="WarehousePanel" Spacing="8">
-      <StackPanel IsEnabled="{Binding WarehouseActionsEnabled}" Orientation="Horizontal" Spacing="8">
-        <Button Content="Создать склад…" Command="{Binding CreateWarehouseCommand}" />
+  <Grid x:Name="WindowContent" Margin="{StaticResource WindowInset}" RowDefinitions="Auto,*">
+    <StackPanel x:Name="WarehousePanel" Spacing="{StaticResource Gap}" IsVisible="{Binding !Reception.ReceptionVisible}">
+      <StackPanel Orientation="Horizontal" Spacing="{StaticResource Gap}" IsVisible="{Binding !Browser.HasCatalog}"
+                  IsEnabled="{Binding Browser.WarehouseActionsEnabled}">
+        <Button Classes="accent" Content="Создать склад…" Command="{Binding CreateWarehouseCommand}" />
         <Button Content="Открыть склад…" Command="{Binding OpenWarehouseCommand}" />
       </StackPanel>
-      <TextBlock TextWrapping="Wrap" Text="{Binding WarehouseStatus}" />
-      <TextBlock TextWrapping="Wrap" Text="{Binding WarehouseMessage}" />
-    </StackPanel>
-    <Grid x:Name="CatalogPanel" Grid.Row="1" Margin="0,12,0,0" IsVisible="{Binding HasCatalog}"
-          IsEnabled="{Binding !CatalogBusy}" ColumnDefinitions="2*,3*,4*" RowDefinitions="Auto,*,Auto">
-      <TextBlock Text="Дерево объектов" FontWeight="SemiBold" />
-      <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="Содержимое папки" FontWeight="SemiBold" />
-      <TreeView x:Name="FolderTree" Grid.Row="1" IsEnabled="{Binding !ObjectEditing}"
-                SelectionChanged="SelectFolder" />
-      <ListBox Grid.Row="1" Grid.Column="1" Margin="12,0,0,0"
-               IsEnabled="{Binding !ObjectEditing}" ItemsSource="{Binding Children}"
-               SelectedItem="{Binding SelectedChild, Mode=TwoWay}" DoubleTapped="OpenChild">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="catalog:CatalogFolder">
-            <TextBlock Text="{Binding Name}" />
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
-      <Grid Grid.RowSpan="2" Grid.Column="2" Margin="16,0,0,0"
-            RowDefinitions="Auto,Auto,*,Auto" IsVisible="{Binding CardVisible}">
-        <TextBlock Text="Описание" FontWeight="SemiBold" />
-        <TextBlock Grid.Row="1" Margin="0,4,0,8" TextWrapping="Wrap" Text="{Binding CardPath}" />
-        <Border Grid.Row="2" Background="Transparent" IsVisible="{Binding !CardEditing}"
-                DoubleTapped="BeginCardEdit">
-          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-            <TextBlock TextWrapping="Wrap" Text="{Binding CardText}" />
-          </ScrollViewer>
-        </Border>
-        <Grid x:Name="CardEditor" Grid.Row="2" RowDefinitions="*,Auto,Auto"
-              IsVisible="{Binding CardEditing}" LostFocus="CardEditorLostFocus">
-          <TextBox x:Name="DescriptionInput" AcceptsReturn="True" TextWrapping="Wrap"
-                   VerticalContentAlignment="Top" IsReadOnly="{Binding SavingCard}"
-                   Text="{Binding Description, Mode=TwoWay}" />
-          <TextBlock Grid.Row="1" TextWrapping="Wrap" Text="{Binding CardError}" />
-          <WrapPanel Grid.Row="2" Margin="0,8,0,0" IsEnabled="{Binding !SavingCard}">
-            <Button Content="Сохранить" Command="{Binding SaveCardCommand}" Margin="0,0,8,0" />
-            <Button Content="Отмена" Command="{Binding CancelCardCommand}" />
-          </WrapPanel>
-        </Grid>
-        <StackPanel Grid.Row="3" Margin="0,8,0,0" Spacing="4" IsVisible="{Binding !CardEditing}">
-          <Button Content="Добавить фото…" Click="AddPhotos" IsEnabled="{Binding !ObjectEditing}" />
-          <TextBlock x:Name="PhotoMessage" TextWrapping="Wrap" MaxLines="3" />
-          <ScrollViewer MaxHeight="110" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-            <StackPanel x:Name="PhotoList" Orientation="Horizontal" Spacing="4" />
-          </ScrollViewer>
-        </StackPanel>
+      <Grid ColumnDefinitions="0.34*,*,Auto,Auto,Auto" ColumnSpacing="{StaticResource Gap}" IsVisible="{Binding Browser.HasCatalog}">
+        <TextBlock VerticalAlignment="Center" Classes="heading" Margin="{StaticResource After}"
+                   Text="HomeKeeper" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding WarehouseStatus}" />
+        <TextBox x:Name="SearchInput" Grid.Column="1" PlaceholderText="Поиск по имени и описанию · Enter"
+                 Text="{Binding Browser.Search.SearchQuery, Mode=TwoWay}" KeyDown="HandleSearchKey"
+                 IsEnabled="{Binding Browser.WarehouseActionsEnabled}">
+          <TextBox.InnerRightContent>
+            <Button Classes="icon" Command="{Binding Browser.Search.SearchCommand}" ToolTip.Tip="Найти"
+                    AutomationProperties.Name="Найти">
+              <PathIcon Classes="command" Data="{StaticResource SearchIcon}" />
+            </Button>
+          </TextBox.InnerRightContent>
+        </TextBox>
+        <Panel Grid.Column="2" IsEnabled="{Binding Browser.WarehouseActionsEnabled}">
+          <Button Classes="accent" ToolTip.Tip="Создать объект…" AutomationProperties.Name="Добавить объект" Command="{Binding Browser.BeginCreateObjectCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Gap}">
+              <PathIcon Classes="command" Data="{StaticResource AddIcon}" />
+              <TextBlock Text="Добавить" />
+            </StackPanel>
+          </Button>
+        </Panel>
+        <Button Grid.Column="3" Content="{Binding Reception.ReceptionLabel}" Command="{Binding Reception.ShowReceptionCommand}"
+                IsEnabled="{Binding Browser.WarehouseActionsEnabled}" />
+        <Button Grid.Column="4" Classes="icon" ToolTip.Tip="Панели и склад" AutomationProperties.Name="Панели и склад">
+          <PathIcon Classes="command" Data="{StaticResource MoreIcon}" />
+          <Button.Flyout>
+            <MenuFlyout>
+              <MenuItem Header="Показать дерево" Click="ShowTreePanel" IsEnabled="{Binding !Browser.Searching}" />
+              <MenuItem Header="Показать карточку" Click="ShowCardPanel" IsEnabled="{Binding Browser.BrowserCardVisible}" />
+              <Separator />
+              <MenuItem Header="Создать склад…" Command="{Binding CreateWarehouseCommand}" IsEnabled="{Binding Browser.WarehouseActionsEnabled}" />
+              <MenuItem Header="Открыть склад…" Command="{Binding OpenWarehouseCommand}" IsEnabled="{Binding Browser.WarehouseActionsEnabled}" />
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
       </Grid>
-      <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,8,0,0" Spacing="8">
-        <TextBlock TextWrapping="Wrap" Text="{Binding FolderPath}" />
-        <TextBlock TextWrapping="Wrap" Text="{Binding FolderMessage}" />
-        <WrapPanel IsVisible="{Binding !ObjectEditing}" IsEnabled="{Binding FolderActionsEnabled}">
-          <Button Content="Создать объект…" Command="{Binding BeginCreateObjectCommand}" Margin="0,0,8,0" />
-          <Button Content="Переименовать…" Command="{Binding BeginRenameObjectCommand}" Margin="0,0,8,0" />
-          <Button Content="Открыть в проводнике" Command="{Binding OpenInExplorerCommand}" />
-        </WrapPanel>
-        <StackPanel Spacing="8" IsVisible="{Binding ObjectEditing}" KeyDown="HandleObjectEditorKey">
-          <TextBlock TextWrapping="Wrap" Text="{Binding ObjectEditorLabel}" />
-          <TextBox x:Name="ObjectName" PlaceholderText="Имя объекта" IsEnabled="{Binding !SavingObject}"
-                   Text="{Binding ObjectName, Mode=TwoWay}" />
-          <TextBlock TextWrapping="Wrap" Text="{Binding ObjectError}" />
-          <StackPanel Orientation="Horizontal" Spacing="8" IsEnabled="{Binding !SavingObject}">
-            <Button Content="{Binding ObjectSaveLabel}" Command="{Binding SaveObjectCommand}" />
-            <Button Content="Отмена" Command="{Binding CancelObjectCommand}" />
+      <TextBlock Text="{Binding WarehouseStatus}" IsVisible="{Binding !Browser.HasCatalog}" />
+      <TextBlock TextWrapping="Wrap" Text="{Binding WarehouseMessage}"
+                 IsVisible="{Binding WarehouseMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel>
+    <Grid Grid.Row="1" IsVisible="{Binding !Reception.ReceptionVisible}">
+    <SplitView DisplayMode="CompactInline" CompactPaneLength="44" OpenPaneLength="146"
+               PaneBackground="{DynamicResource CanvasBrush}" IsPaneOpen="{Binding NavigationExpanded, Mode=TwoWay}"
+               IsVisible="{Binding Browser.HasCatalog}">
+      <SplitView.Pane>
+        <StackPanel Margin="{StaticResource Above}" Spacing="{StaticResource SmallGap}">
+          <Button Classes="icon" HorizontalAlignment="Stretch" Command="{Binding ToggleNavigationCommand}"
+                  ToolTip.Tip="{Binding NavigationHint}" AutomationProperties.Name="{Binding NavigationHint}">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Gap}">
+              <PathIcon Classes="command" Data="{StaticResource NavigationIcon}" />
+              <TextBlock Text="Навигация" IsVisible="{Binding NavigationExpanded}" />
+            </StackPanel>
+          </Button>
+          <Button Classes="icon" HorizontalAlignment="Stretch" Command="{Binding Browser.OpenCatalogRootCommand}" IsEnabled="{Binding Browser.WarehouseActionsEnabled}"
+                  ToolTip.Tip="Объекты" AutomationProperties.Name="Объекты" Background="{DynamicResource SelectionBrush}">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Gap}">
+              <PathIcon Classes="command" Data="{StaticResource CatalogIcon}" />
+              <TextBlock Text="Объекты" IsVisible="{Binding NavigationExpanded}" />
+            </StackPanel>
+          </Button>
+          <Button Classes="icon" HorizontalAlignment="Stretch" Click="ShowTreePanel" IsEnabled="{Binding !Browser.Searching}"
+                  ToolTip.Tip="Показать дерево" AutomationProperties.Name="Показать дерево">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Gap}">
+              <PathIcon Classes="command" Data="{StaticResource FolderIcon}" />
+              <TextBlock Text="Дерево" IsVisible="{Binding NavigationExpanded}" />
+            </StackPanel>
+          </Button>
+          <Button Classes="icon" HorizontalAlignment="Stretch" Click="ShowCardPanel" IsEnabled="{Binding Browser.BrowserCardVisible}"
+                  ToolTip.Tip="Показать карточку" AutomationProperties.Name="Показать карточку">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Gap}">
+              <PathIcon Classes="command" Data="{StaticResource CardIcon}" />
+              <TextBlock Text="Карточка" IsVisible="{Binding NavigationExpanded}" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </SplitView.Pane>
+    <Grid x:Name="CatalogPanel" Margin="{StaticResource Above}" IsVisible="{Binding Browser.HasCatalog}"
+          IsEnabled="{Binding !Browser.CatalogBusy}" RowDefinitions="*,Auto">
+      <DockControl x:Name="Workspace" IsVisible="{Binding !Browser.Searching}" />
+      <Grid x:Name="PanelViews" IsVisible="False">
+        <TreeView x:Name="FolderTree" IsEnabled="{Binding !Browser.Creating}"
+                  IsVisible="{Binding !Browser.Searching}" SelectionChanged="SelectFolder" />
+        <Grid x:Name="CatalogView" RowDefinitions="Auto,*" Margin="{StaticResource PanelInset}">
+          <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="{StaticResource Below}">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                          IsEnabled="{Binding !Browser.Creating}" ToolTip.Tip="{Binding Browser.FolderPath}">
+              <StackPanel x:Name="PathButtons" Orientation="Horizontal" VerticalAlignment="Center" />
+            </ScrollViewer>
+            <Button Grid.Column="1" Classes="icon" Classes.active="{Binding Catalog.Tiles}"
+                    ToolTip.Tip="Плитки" AutomationProperties.Name="Плитки" Command="{Binding Catalog.ShowTilesCommand}">
+              <PathIcon Classes="command" Data="{StaticResource CatalogIcon}" />
+            </Button>
+            <Button Grid.Column="2" Classes="icon" Classes.active="{Binding !Catalog.Tiles}"
+                    ToolTip.Tip="Список" AutomationProperties.Name="Список" Command="{Binding Catalog.ShowListCommand}">
+              <PathIcon Classes="command" Data="{StaticResource ListIcon}" />
+            </Button>
+            <Button Grid.Column="3" Classes="icon" ToolTip.Tip="Действия с объектом"
+                    AutomationProperties.Name="Действия с объектом" IsEnabled="{Binding Browser.WarehouseActionsEnabled}">
+              <PathIcon Classes="command" Data="{StaticResource MoreIcon}" />
+              <Button.Flyout>
+                <MenuFlyout>
+                  <MenuItem Header="Переименовать…" Command="{Binding Browser.BeginRenameObjectCommand}" />
+                  <MenuItem Header="Открыть в проводнике" Command="{Binding Browser.OpenInExplorerCommand}" />
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
+          </Grid>
+          <ListBox x:Name="FolderTiles" Classes="tiles" Grid.Row="1" IsVisible="{Binding Catalog.Tiles}"
+                   IsEnabled="{Binding !Browser.Creating}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                   ItemsSource="{Binding Browser.Children}" SelectedItem="{Binding Browser.SelectedChild, Mode=TwoWay}" DoubleTapped="OpenChild">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="catalog:CatalogFolder">
+                <StackPanel Width="{StaticResource TileWidth}" Spacing="{StaticResource Gap}" ToolTip.Tip="{Binding Name}">
+                  <Border Height="{StaticResource CoverHeight}" ClipToBounds="True"
+                          CornerRadius="{StaticResource ControlCornerRadius}" Background="{StaticResource CanvasBrush}">
+                    <Grid>
+                      <PathIcon Width="44" Height="36" Data="{StaticResource FolderIcon}" Foreground="{StaticResource FolderBrush}" />
+                      <Image Width="{StaticResource TileWidth}" Height="{StaticResource CoverHeight}"
+                             Stretch="UniformToFill" Loaded="RestoreCover"
+                             EffectiveViewportChanged="CoverViewportChanged" Unloaded="UnloadCover" />
+                    </Grid>
+                  </Border>
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <ListBox x:Name="FolderList" Grid.Row="1" IsVisible="{Binding !Catalog.Tiles}" IsEnabled="{Binding !Browser.Creating}"
+                   ItemsSource="{Binding Browser.Children}" SelectedItem="{Binding Browser.SelectedChild, Mode=TwoWay}" DoubleTapped="OpenChild">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="catalog:CatalogFolder">
+                <Grid ColumnDefinitions="Auto,*">
+                  <PathIcon Classes="folder" />
+                  <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{StaticResource WindowInset}"
+                     IsHitTestVisible="False" TextAlignment="Center" TextWrapping="Wrap" Classes="muted"
+                     IsVisible="{Binding Browser.IsFolderEmpty}" Text="Здесь пока нет объектов." />
+        </Grid>
+        <ScrollViewer x:Name="CardView" Margin="{StaticResource PanelInset}"
+                      HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding Browser.BrowserCardVisible}">
+          <StackPanel Spacing="{StaticResource Gap}">
+            <Button x:Name="PhotoPreview" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    IsVisible="False" Click="OpenPreview" AutomationProperties.Name="Увеличить фотографию">
+              <Image x:Name="PreviewImage" Height="196" Stretch="Uniform" />
+            </Button>
+            <ScrollViewer MaxHeight="110" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="PhotoList" Orientation="Horizontal" Spacing="{StaticResource SmallGap}" />
+            </ScrollViewer>
+            <TextBlock x:Name="PhotoMessage" TextWrapping="Wrap" Classes="error" />
+            <TextBlock Classes="heading" TextWrapping="Wrap" Text="{Binding Browser.Card.Name}" Cursor="Hand"
+                       Tapped="BeginRename" IsVisible="{Binding !Browser.Renaming}" />
+            <StackPanel x:Name="NameEditor" IsVisible="{Binding Browser.Renaming}" Spacing="{StaticResource SmallGap}"
+                        LostFocus="CardEditorLostFocus">
+              <TextBox x:Name="InlineName" AutomationProperties.Name="Новое имя объекта"
+                       IsReadOnly="{Binding Browser.SavingObject}" Text="{Binding Browser.ObjectName, Mode=TwoWay}" />
+              <TextBlock TextWrapping="Wrap" Classes="error" Text="{Binding Browser.ObjectError}" />
+              <WrapPanel IsEnabled="{Binding !Browser.SavingObject}">
+                <Button Content="Сохранить" Classes="accent" Command="{Binding Browser.SaveObjectCommand}" Margin="{StaticResource After}" />
+                <Button Content="Отмена" Command="{Binding Browser.CancelObjectCommand}" />
+              </WrapPanel>
+            </StackPanel>
+            <TextBlock TextWrapping="Wrap" Classes="muted" Text="{Binding Browser.Card.CardPath}" />
+            <Button Content="Добавить фото…" Click="AddPhotos" IsEnabled="{Binding Browser.WarehouseActionsEnabled}" />
+            <Expander x:Name="DescriptionSection" Header="Описание" IsExpanded="True" HorizontalAlignment="Stretch"
+                      HorizontalContentAlignment="Stretch">
+              <Grid>
+                <TextBlock IsVisible="{Binding !Browser.Card.CardEditing}" Cursor="Hand" Tapped="BeginCardEdit"
+                           TextWrapping="Wrap" Text="{Binding Browser.Card.CardText}" />
+                <StackPanel x:Name="CardEditor" Spacing="{StaticResource SmallGap}"
+                            IsVisible="{Binding Browser.Card.CardEditing}" LostFocus="CardEditorLostFocus">
+                  <TextBox x:Name="DescriptionInput" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" MaxHeight="320"
+                           VerticalContentAlignment="Top" IsReadOnly="{Binding Browser.Card.SavingCard}"
+                           Text="{Binding Browser.Card.Description, Mode=TwoWay}" AutomationProperties.Name="Описание" />
+                  <TextBlock TextWrapping="Wrap" Classes="error" Text="{Binding Browser.Card.CardError}" />
+                  <WrapPanel IsEnabled="{Binding !Browser.Card.SavingCard}">
+                    <Button Content="Сохранить" Classes="accent" Command="{Binding Browser.Card.SaveCardCommand}" Margin="{StaticResource After}" />
+                    <Button Content="Отмена" Command="{Binding Browser.Card.CancelCardCommand}" />
+                  </WrapPanel>
+                </StackPanel>
+              </Grid>
+            </Expander>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="{StaticResource Gap}"
+            IsVisible="{Binding Browser.Searching}">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Закрыть поиск" Command="{Binding Browser.Search.ClearSearchCommand}" />
+          <TextBlock Text="{Binding Browser.Search.SearchSummary}" Classes="heading" TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="{Binding Browser.Search.SearchSummary}" VerticalAlignment="Center" />
+        </DockPanel>
+        <ListBox Grid.Row="1" ItemsSource="{Binding Browser.Search.SearchResults}" KeyDown="HandleResultsKey"
+                 SelectedItem="{Binding Browser.Search.SelectedSearchResult, Mode=TwoWay}" DoubleTapped="OpenSearchResult">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="catalog:CatalogSearchResult">
+              <TextBlock Text="{Binding RelativePath}" TextWrapping="Wrap" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   IsVisible="{Binding Browser.Search.NoSearchResults}" Text="Совпадений нет. Измените запрос." />
+        <Button Grid.Row="2" Classes="accent" HorizontalAlignment="Left" Content="Открыть объект"
+                Command="{Binding Browser.OpenSearchResultCommand}" />
+      </Grid>
+      <StackPanel Grid.Row="1" Spacing="{StaticResource Gap}" IsVisible="{Binding !Browser.Searching}">
+        <TextBlock TextWrapping="Wrap" Text="{Binding Browser.FolderMessage}"
+                   IsVisible="{Binding Browser.FolderMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <StackPanel Spacing="{StaticResource Gap}" IsVisible="{Binding Browser.Creating}" KeyDown="HandleObjectEditorKey">
+          <TextBlock TextWrapping="Wrap" Text="{Binding Browser.ObjectEditorLabel}" />
+          <TextBox x:Name="ObjectName" PlaceholderText="Имя объекта" IsEnabled="{Binding !Browser.SavingObject}"
+                   Text="{Binding Browser.ObjectName, Mode=TwoWay}" />
+          <TextBlock TextWrapping="Wrap" Classes="error" Text="{Binding Browser.ObjectError}"
+                     IsVisible="{Binding Browser.ObjectError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource Gap}" IsEnabled="{Binding !Browser.SavingObject}">
+            <Button Content="{Binding Browser.ObjectSaveLabel}" Classes="accent" Command="{Binding Browser.SaveObjectCommand}" />
+            <Button Content="Отмена" Command="{Binding Browser.CancelObjectCommand}" />
           </StackPanel>
         </StackPanel>
       </StackPanel>
     </Grid>
+    </SplitView>
+    </Grid>
+    <Border Grid.RowSpan="2" IsVisible="{Binding Reception.ReceptionVisible}" KeyboardNavigation.TabNavigation="Cycle"
+            Background="{DynamicResource CanvasBrush}">
+      <Grid MaxWidth="580" Margin="{StaticResource WindowInset}" RowDefinitions="Auto,Auto,*,Auto"
+            RowSpacing="{StaticResource Gap}" IsEnabled="{Binding !Reception.ReceptionBusy}">
+        <TextBlock Text="Приём в домашней сети" Classes="title" />
+        <TextBlock Grid.Row="1" Text="{Binding Reception.ReceptionMessage}" TextWrapping="Wrap" />
+        <ComboBox Grid.Row="2" HorizontalAlignment="Stretch" VerticalAlignment="Top" AutomationProperties.Name="Домашняя сеть"
+                  IsVisible="{Binding !Reception.Receiving}" ItemsSource="{Binding Reception.Addresses}"
+                  SelectedItem="{Binding Reception.SelectedAddress, Mode=TwoWay}" />
+        <Image Grid.Row="2" Source="{Binding Reception.PairingImage}" Stretch="Uniform" IsVisible="{Binding Reception.Receiving}"
+               RenderOptions.BitmapInterpolationMode="None" AutomationProperties.Name="QR-код сопряжения" />
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="{StaticResource Gap}">
+          <Button Classes="accent" Content="Включить приём" Command="{Binding Reception.StartReceptionCommand}" IsVisible="{Binding !Reception.Receiving}" />
+          <Button Content="Выключить приём" Command="{Binding Reception.StopReceptionCommand}" IsVisible="{Binding Reception.Receiving}" />
+          <Button Content="К каталогу" Command="{Binding Reception.HideReceptionCommand}" />
+        </StackPanel>
+      </Grid>
+    </Border>
     <Border x:Name="PhotoViewer" Grid.RowSpan="2" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle"
-            Background="{DynamicResource SystemControlBackgroundAltHighBrush}">
-      <Grid RowDefinitions="Auto,*" RowSpacing="8">
+            Background="{DynamicResource CanvasBrush}">
+      <Grid RowDefinitions="Auto,*" RowSpacing="{StaticResource Gap}">
         <DockPanel LastChildFill="True">
           <Button x:Name="ClosePhotoButton" DockPanel.Dock="Right" Content="Закрыть фото" Click="ClosePhoto" />
           <TextBlock x:Name="PhotoTitle" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

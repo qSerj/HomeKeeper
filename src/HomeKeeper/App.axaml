@@ -1,7 +1,50 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             RequestedThemeVariant="Dark"
              x:Class="HomeKeeper.App">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="/UI/Resources.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <x:String x:Key="ToolChromeControlFloatString">Отсоединить</x:String>
+      <x:String x:Key="ToolChromeControlDockString">Закрепить</x:String>
+      <x:String x:Key="ToolChromeControlAutoHideString">Скрывать автоматически</x:String>
+      <x:String x:Key="ToolChromeControlCloseString">Скрыть</x:String>
+      <x:String x:Key="ToolChromeControlDockAsDocumentString">Закрепить как документ</x:String>
+      <x:String x:Key="ToolTabStripItemFloatString">Отсоединить</x:String>
+      <x:String x:Key="ToolTabStripItemDockString">Закрепить</x:String>
+      <x:String x:Key="ToolTabStripItemAutoHideString">Скрывать автоматически</x:String>
+      <x:String x:Key="ToolTabStripItemCloseString">Скрыть</x:String>
+      <x:String x:Key="ToolTabStripItemDockAsDocumentString">Закрепить как документ</x:String>
+      <x:String x:Key="ToolTabStripItemFloatAllString">Отсоединить все</x:String>
+      <x:String x:Key="DocumentTabStripItemCloseString">Скрыть</x:String>
+      <x:String x:Key="DocumentTabStripItemCloseAllTabsString">Закрыть все вкладки</x:String>
+      <x:String x:Key="DocumentTabStripItemCloseOtherTabsString">Закрыть другие вкладки</x:String>
+      <x:String x:Key="DocumentTabStripItemCloseTabsAboveString">Закрыть вкладки сверху</x:String>
+      <x:String x:Key="DocumentTabStripItemCloseTabsBelowString">Закрыть вкладки снизу</x:String>
+      <x:String x:Key="DocumentTabStripItemCloseTabsLeftString">Закрыть вкладки слева</x:String>
+      <x:String x:Key="DocumentTabStripItemCloseTabsRightString">Закрыть вкладки справа</x:String>
+      <x:String x:Key="DocumentTabStripItemFloatString">Отсоединить</x:String>
+      <x:String x:Key="DocumentTabStripItemFloatAllString">Отсоединить все</x:String>
+      <x:String x:Key="DocumentTabStripItemLayoutModeString">Режим отображения</x:String>
+      <x:String x:Key="DocumentTabStripItemLayoutModeMdiString">Окна</x:String>
+      <x:String x:Key="DocumentTabStripItemLayoutModeTabbedString">Вкладки</x:String>
+      <x:String x:Key="DocumentTabStripItemNewHorizontalDockString">Новая горизонтальная группа</x:String>
+      <x:String x:Key="DocumentTabStripItemNewVerticalDockString">Новая вертикальная группа</x:String>
+      <x:String x:Key="DocumentTabStripItemTabLayoutString">Расположение вкладок</x:String>
+      <x:String x:Key="DocumentTabStripItemTabLayoutLeftString">Слева</x:String>
+      <x:String x:Key="DocumentTabStripItemTabLayoutRightString">Справа</x:String>
+      <x:String x:Key="DocumentTabStripItemTabLayoutTopString">Сверху</x:String>
+    </ResourceDictionary>
+  </Application.Resources>
   <Application.Styles>
-    <FluentTheme />
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#A58BFF" RegionColor="#11131F" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <DockFluentTheme />
+    <StyleInclude Source="/UI/Theme.axaml" />
   </Application.Styles>
 </Application>

@@ -58,34 +58,87 @@ public sealed class ObjectCardTests : IDisposable
 
         var viewModel = new MainWindowViewModel(_ => Task.FromResult<string?>(root), _ => { });
         await viewModel.OpenWarehouseCommand.ExecuteAsync(null);
-        viewModel.SelectedChild = Assert.Single(viewModel.Children, child => child.Path == folder);
-        viewModel.BeginCardEditCommand.Execute(null);
-        viewModel.Description = draft;
-        viewModel.SelectedChild = Assert.Single(viewModel.Children, child => child.Path == otherFolder);
+        viewModel.Browser.SelectedChild = Assert.Single(viewModel.Browser.Children, child => child.Path == folder);
+        viewModel.Browser.Card.BeginCardEditCommand.Execute(null);
+        viewModel.Browser.Card.Description = draft;
+        viewModel.Browser.SelectedChild = Assert.Single(viewModel.Browser.Children, child => child.Path == otherFolder);
 
         // Windows позволяет прочитать README.md, но блокирует его замену до закрытия файла.
         using (File.Open(readme, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            await viewModel.SaveCardCommand.ExecuteAsync(null);
+            await viewModel.Browser.Card.SaveCardCommand.ExecuteAsync(null);
 
-            Assert.StartsWith($"Не удалось сохранить «{readme}».", viewModel.CardError);
-            Assert.True(viewModel.CardEditing);
-            Assert.False(viewModel.SavingCard);
-            Assert.Equal(draft, viewModel.Description);
-            Assert.Equal(Path.GetRelativePath(root, folder), viewModel.CardPath);
+            Assert.StartsWith($"Не удалось сохранить «{readme}».", viewModel.Browser.Card.CardError);
+            Assert.True(viewModel.Browser.Card.CardEditing);
+            Assert.False(viewModel.Browser.Card.SavingCard);
+            Assert.Equal(draft, viewModel.Browser.Card.Description);
+            Assert.Equal(Path.GetRelativePath(root, folder), viewModel.Browser.Card.CardPath);
             Assert.Equal(original, File.ReadAllBytes(readme));
         }
 
-        await viewModel.SaveCardCommand.ExecuteAsync(null);
+        await viewModel.Browser.Card.SaveCardCommand.ExecuteAsync(null);
 
-        Assert.False(viewModel.CardEditing);
-        Assert.False(viewModel.SavingCard);
-        Assert.Equal(string.Empty, viewModel.CardError);
-        Assert.Equal(Path.GetRelativePath(root, otherFolder), viewModel.CardPath);
+        Assert.False(viewModel.Browser.Card.CardEditing);
+        Assert.False(viewModel.Browser.Card.SavingCard);
+        Assert.Equal(string.Empty, viewModel.Browser.Card.CardError);
+        Assert.Equal(Path.GetRelativePath(root, otherFolder), viewModel.Browser.Card.CardPath);
         Assert.False(File.Exists(Path.Combine(otherFolder, "README.md")));
         Warehouse.Open(root);
         var reopened = Assert.Single(Warehouse.ReadCatalog(root).Children, child => child.Path == folder);
         Assert.Equal(draft, reopened.Card?.Description);
+    }
+
+    [Fact]
+    public async Task ClearingSelectionHidesCardAndKeepsCreationInsideOpenFolder()
+    {
+        string root = temporaryWarehouse.FullName;
+        Warehouse.Create(root);
+        string box = CreateObject("А3");
+        Directory.CreateDirectory(Path.Combine(box, "Сверло"));
+        var browser = new BrowserViewModel();
+        browser.ShowWarehouse(root, Warehouse.ReadCatalog(root), box);
+        browser.SelectedChild = Assert.Single(browser.Children);
+        browser.ClearSelection();
+        Assert.False(browser.BrowserCardVisible);
+        Assert.False(browser.BeginRenameObjectCommand.CanExecute(null));
+        browser.SelectCurrentFolder();
+        Assert.Equal("А3", browser.Card.Name);
+        browser.ClearSelection();
+        browser.BeginCreateObjectCommand.Execute(null);
+        browser.ObjectName = "Ключ";
+        await browser.SaveObjectCommand.ExecuteAsync(null);
+        Assert.True(Directory.Exists(Path.Combine(box, "Ключ")));
+        Assert.Equal("Ключ", browser.Card.Name);
+    }
+
+    [Fact]
+    public async Task RenameConflictKeepsOriginalObjectUntilRetry()
+    {
+        string root = temporaryWarehouse.FullName;
+        Warehouse.Create(root);
+        string first = CreateObject("Сверло");
+        string second = CreateObject("Ключ");
+        File.WriteAllText(Path.Combine(first, "README.md"), "18 мм");
+        var browser = new BrowserViewModel();
+        browser.ShowWarehouse(root, Warehouse.ReadCatalog(root));
+        browser.SelectedChild = browser.Children.Single(child => child.Path == first);
+        browser.BeginRenameObjectCommand.Execute(null);
+        browser.ObjectName = "Ключ";
+        browser.SelectedChild = browser.Children.Single(child => child.Path == second);
+        await browser.SaveObjectCommand.ExecuteAsync(null);
+        Assert.True(browser.Renaming);
+        Assert.False(browser.WarehouseActionsEnabled);
+        Assert.False(string.IsNullOrEmpty(browser.ObjectError));
+        Assert.Equal("Ключ", browser.ObjectName);
+        Assert.Equal("Сверло", browser.Card.Name);
+        Assert.Equal("18 мм", ObjectCard.Read(first).Description);
+        browser.ObjectName = "Сверло 18";
+        await browser.SaveObjectCommand.ExecuteAsync(null);
+        Assert.False(browser.Renaming);
+        Assert.Equal("Ключ", browser.Card.Name);
+        var reopened = Warehouse.ReadCatalog(root);
+        Assert.Equal("18 мм", reopened.Children.Single(child => child.Name == "Сверло 18").Card?.Description);
+        Assert.False(File.Exists(Path.Combine(second, "README.md")));
     }
 
     private string CreateObject(string name) =>
